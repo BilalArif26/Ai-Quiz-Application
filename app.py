@@ -1,31 +1,71 @@
 import json
 import os
 import streamlit as st
-from groq import Groq
+from openai import OpenAI
 from dotenv import load_dotenv
 
 load_dotenv()
 
+PROVIDERS = {
+    "Groq (Free Tier - OpenAI GPT-OSS & Llama)": {
+        "base_url": "https://api.groq.com/openai/v1",
+        "env_var": "GROQ_API_KEY",
+        "help": "Free API key yahan se lein: console.groq.com (Credit card zaroori nahi)",
+        "models": [
+            "openai/gpt-oss-20b",       # OpenAI open-weight fast model (Free on Groq)
+            "openai/gpt-oss-120b",      # OpenAI open-weight reasoning model (Free on Groq)
+            "llama-3.1-8b-instant",     # Meta Llama fast model (Free on Groq)
+            "llama-3.3-70b-versatile",  # Meta Llama 70B model (Free on Groq)
+        ],
+    },
+    "Google Gemini (Free Tier)": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "env_var": "GEMINI_API_KEY",
+        "help": "Free API key yahan se lein: aistudio.google.com (Credit card zaroori nahi)",
+        "models": [
+            "gemini-3.8-flash",         # Google Gemini fast & smart free model
+            "gemini-4-hydrogen",        # Google Gemini 4 free tier model
+            "gemini-3.5-flash-lite",    # Ultra-fast lightweight free model
+        ],
+    },
+}
+
 st.set_page_config(page_title="AI Quiz Generator", page_icon="🧠", layout="centered")
 st.title("🧠 AI Quiz Generator")
-st.caption("Built with Streamlit & Groq Free Tier (`llama-3.1-8b-instant`)")
+st.caption("Supports Free ChatGPT (GPT-OSS via Groq) & Free Google Gemini Models")
 
 # Sidebar controls
 with st.sidebar:
-    st.header("Quiz Settings")
+    st.header("AI Provider & Model")
+    provider_name = st.selectbox("Select Provider", list(PROVIDERS.keys()))
+    provider_cfg = PROVIDERS[provider_name]
+
     api_key = st.text_input(
-        "Groq API Key",
-        value=os.getenv("GROQ_API_KEY", ""),
+        f"{provider_cfg['env_var']}",
+        value=os.getenv(provider_cfg["env_var"], ""),
         type="password",
-        help="Get your free key at console.groq.com",
+        help=provider_cfg["help"],
     )
-    topic_input = st.text_input("Topic", placeholder="e.g., Data Structures, Python, Cloud Computing")
+    selected_model = st.selectbox("Select Free Model", provider_cfg["models"])
+
+    st.divider()
+    st.header("Quiz Settings")
+    topic_input = st.text_input("Topic", placeholder="e.g., Operating Systems, Python, Cloud Computing")
     difficulty = st.selectbox("Difficulty", ["Easy", "Medium", "Hard"], index=1)
     num_questions = st.slider("Questions", min_value=3, max_value=10, value=5)
     generate_btn = st.button("Generate Quiz", type="primary", use_container_width=True)
 
 
-def fetch_quiz_from_groq(client: Groq, topic: str, difficulty: str, num_questions: int) -> list[dict]:
+def fetch_quiz(
+    api_key: str,
+    base_url: str,
+    model: str,
+    topic: str,
+    difficulty: str,
+    num_questions: int,
+) -> list[dict]:
+    client = OpenAI(api_key=api_key, base_url=base_url)
+
     system_prompt = (
         "You are an expert quiz generator. Return ONLY valid JSON with a single top-level key 'questions'. "
         "Each item in 'questions' must contain: "
@@ -35,7 +75,7 @@ def fetch_quiz_from_groq(client: Groq, topic: str, difficulty: str, num_question
     )
 
     response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
+        model=model,
         messages=[
             {"role": "system", "content": system_prompt},
             {
@@ -62,19 +102,24 @@ if "submitted" not in st.session_state:
 # Generate new quiz
 if generate_btn:
     if not api_key.strip():
-        st.error("Enter your Groq API key in the sidebar first.")
+        st.error(f"Sidebar mein apni `{provider_cfg['env_var']}` enter karein.")
     elif not topic_input.strip():
-        st.warning("Enter a topic to generate questions.")
+        st.warning("Quiz ke liye koi topic likhein.")
     else:
-        with st.spinner("Generating quiz with Groq..."):
+        with st.spinner(f"Generating quiz using `{selected_model}`..."):
             try:
-                client = Groq(api_key=api_key.strip())
-                st.session_state.quiz = fetch_quiz_from_groq(
-                    client, topic_input.strip(), difficulty, num_questions
+                st.session_state.quiz = fetch_quiz(
+                    api_key=api_key.strip(),
+                    base_url=provider_cfg["base_url"],
+                    model=selected_model,
+                    topic=topic_input.strip(),
+                    difficulty=difficulty,
+                    num_questions=num_questions,
                 )
                 st.session_state.active_meta = {
                     "topic": topic_input.strip(),
                     "difficulty": difficulty,
+                    "model": selected_model,
                 }
                 st.session_state.submitted = False
             except Exception as err:
@@ -84,6 +129,7 @@ if generate_btn:
 if st.session_state.quiz:
     meta = st.session_state.active_meta
     st.subheader(f"{meta.get('topic')} — {meta.get('difficulty')}")
+    st.caption(f"Model used: `{meta.get('model')}`")
 
     with st.form("streamlit_quiz_form"):
         selections = {}
@@ -120,4 +166,4 @@ if st.session_state.quiz:
 
         st.metric("Score", f"{score} / {total}", f"{round((score / total) * 100)}%")
 else:
-    st.info("Configure your API key and topic in the left sidebar, then click **Generate Quiz**.")
+    st.info("Left sidebar se **Groq** ya **Google Gemini** select karein, free API key dalein, aur **Generate Quiz** par click karein.")
