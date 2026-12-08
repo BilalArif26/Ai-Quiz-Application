@@ -3,30 +3,49 @@ import os
 from pathlib import Path
 import streamlit as st
 from openai import OpenAI
-from dotenv import load_dotenv
 
-# Always locate .env in the exact same folder as app.py
-env_path = Path(__file__).resolve().parent / ".env"
-load_dotenv(dotenv_path=env_path, override=True)
+
+def load_env_file() -> dict[str, str]:
+    """Reads .env directly from the same directory as app.py (no extra library quirks)."""
+    env_vars = {}
+    base_dir = Path(__file__).resolve().parent
+
+    # Check both '.env' and accidental '.env.txt'
+    for filename in [".env", ".env.txt"]:
+        env_file = base_dir / filename
+        if env_file.exists():
+            # utf-8-sig strips invisible Windows BOM characters
+            for line in env_file.read_text(encoding="utf-8-sig").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                # Strip spaces and accidental single/double quotes
+                env_vars[key.strip()] = val.strip().strip('"').strip("'")
+            break
+    return env_vars
+
+
+LOCAL_ENV = load_env_file()
 
 PROVIDERS = {
     "Groq (Free Tier - OpenAI GPT-OSS & Llama)": {
         "base_url": "https://api.groq.com/openai/v1",
         "key_name": "GROQ_API_KEY",
         "models": [
-            "openai/gpt-oss-20b",       # OpenAI open-weight fast model (Free on Groq)
-            "openai/gpt-oss-120b",      # OpenAI open-weight reasoning model (Free on Groq)
-            "llama-3.1-8b-instant",     # Meta Llama fast model (Free on Groq)
-            "llama-3.3-70b-versatile",  # Meta Llama 70B model (Free on Groq)
+            "openai/gpt-oss-20b",
+            "openai/gpt-oss-120b",
+            "llama-3.1-8b-instant",
+            "llama-3.3-70b-versatile",
         ],
     },
     "Google Gemini (Free Tier)": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "key_name": "GEMINI_API_KEY",
         "models": [
-            "gemini-3.8-flash",         # Google Gemini fast & smart free model
-            "gemini-4-hydrogen",        # Google Gemini 4 free tier model
-            "gemini-3.5-flash-lite",    # Ultra-fast lightweight free model
+            "gemini-3.8-flash",
+            "gemini-4-hydrogen",
+            "gemini-3.5-flash-lite",
         ],
     },
 }
@@ -35,7 +54,6 @@ st.set_page_config(page_title="AI Quiz Generator", page_icon="🧠", layout="cen
 st.title("🧠 AI Quiz Generator")
 st.caption("Powered by Free Groq (GPT-OSS / Llama) & Free Google Gemini")
 
-# Sidebar controls (No API key input box needed)
 with st.sidebar:
     st.header("AI Model")
     provider_name = st.selectbox("Select Provider", list(PROVIDERS.keys()))
@@ -48,6 +66,13 @@ with st.sidebar:
     difficulty = st.selectbox("Difficulty", ["Easy", "Medium", "Hard"], index=1)
     num_questions = st.slider("Questions", min_value=3, max_value=10, value=5)
     generate_btn = st.button("Generate Quiz", type="primary", use_container_width=True)
+
+    # Status indicator in sidebar
+    st.divider()
+    groq_ok = bool(LOCAL_ENV.get("GROQ_API_KEY") or os.getenv("GROQ_API_KEY"))
+    gemini_ok = bool(LOCAL_ENV.get("GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY"))
+    st.caption(f"Groq Key: {'✅ Loaded' if groq_ok else '❌ Missing'}")
+    st.caption(f"Gemini Key: {'✅ Loaded' if gemini_ok else '❌ Missing'}")
 
 
 def fetch_quiz(
@@ -85,7 +110,6 @@ def fetch_quiz(
     return parsed.get("questions", [])
 
 
-# Session state initialization
 if "quiz" not in st.session_state:
     st.session_state.quiz = None
 if "active_meta" not in st.session_state:
@@ -93,12 +117,17 @@ if "active_meta" not in st.session_state:
 if "submitted" not in st.session_state:
     st.session_state.submitted = False
 
-# Generate new quiz
 if generate_btn:
-    active_key = os.getenv(provider_cfg["key_name"], "").strip()
+    key_name = provider_cfg["key_name"]
+    active_key = (LOCAL_ENV.get(key_name) or os.getenv(key_name) or "").strip()
 
-    if not active_key or "your_actual_" in active_key:
-        st.error(f"Add your `{provider_cfg['key_name']}` inside your local `.env` file first.")
+    if not active_key:
+        expected_path = Path(__file__).resolve().parent / ".env"
+        st.error(
+            f"`{key_name}` was not found.\n\n"
+            f"Make sure a file named `.env` exists at:\n`{expected_path}`\n\n"
+            f"And contains the line:\n`{key_name}=your_key_here`"
+        )
     elif not topic_input.strip():
         st.warning("Please enter a topic first.")
     else:
@@ -121,7 +150,6 @@ if generate_btn:
             except Exception as err:
                 st.error(f"Failed to generate quiz: {err}")
 
-# Display interactive Streamlit quiz form
 if st.session_state.quiz:
     meta = st.session_state.active_meta
     st.subheader(f"{meta.get('topic')} — {meta.get('difficulty')}")
