@@ -1,16 +1,20 @@
 import json
-import os
 import streamlit as st
 from openai import OpenAI
-from dotenv import load_dotenv
 
-load_dotenv()
+# ==========================================
+# 1. PASTE YOUR API KEYS HERE ONCE
+# ==========================================
+API_KEYS = {
+    "GROQ_API_KEY": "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",
+    "GEMINI_API_KEY": "AQ.Ab8RN6InfbFF0J7rsDAPYpqBhka7EAh29mJb3R4lMzX4VNC1Qg",
+}
+# ==========================================
 
 PROVIDERS = {
     "Groq (Free Tier - OpenAI GPT-OSS & Llama)": {
         "base_url": "https://api.groq.com/openai/v1",
-        "env_var": "GROQ_API_KEY",
-        "help": "Free API key yahan se lein: console.groq.com (Credit card zaroori nahi)",
+        "key_name": "GROQ_API_KEY",
         "models": [
             "openai/gpt-oss-20b",       # OpenAI open-weight fast model (Free on Groq)
             "openai/gpt-oss-120b",      # OpenAI open-weight reasoning model (Free on Groq)
@@ -20,8 +24,7 @@ PROVIDERS = {
     },
     "Google Gemini (Free Tier)": {
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-        "env_var": "GEMINI_API_KEY",
-        "help": "Free API key yahan se lein: aistudio.google.com (Credit card zaroori nahi)",
+        "key_name": "GEMINI_API_KEY",
         "models": [
             "gemini-3.8-flash",         # Google Gemini fast & smart free model
             "gemini-4-hydrogen",        # Google Gemini 4 free tier model
@@ -32,20 +35,13 @@ PROVIDERS = {
 
 st.set_page_config(page_title="AI Quiz Generator", page_icon="🧠", layout="centered")
 st.title("🧠 AI Quiz Generator")
-st.caption("Supports Free ChatGPT (GPT-OSS via Groq) & Free Google Gemini Models")
+st.caption("Powered by Free Groq (GPT-OSS / Llama) & Free Google Gemini")
 
-# Sidebar controls
+# Sidebar controls (No API key input box needed anymore)
 with st.sidebar:
-    st.header("AI Provider & Model")
+    st.header("AI Model")
     provider_name = st.selectbox("Select Provider", list(PROVIDERS.keys()))
     provider_cfg = PROVIDERS[provider_name]
-
-    api_key = st.text_input(
-        f"{provider_cfg['env_var']}",
-        value=os.getenv(provider_cfg["env_var"], ""),
-        type="password",
-        help=provider_cfg["help"],
-    )
     selected_model = st.selectbox("Select Free Model", provider_cfg["models"])
 
     st.divider()
@@ -101,15 +97,17 @@ if "submitted" not in st.session_state:
 
 # Generate new quiz
 if generate_btn:
-    if not api_key.strip():
-        st.error(f"Sidebar mein apni `{provider_cfg['env_var']}` enter karein.")
+    active_key = API_KEYS.get(provider_cfg["key_name"], "").strip()
+
+    if not active_key or "your_actual_" in active_key:
+        st.error(f"Please paste your real `{provider_cfg['key_name']}` in `app.py` (lines 9-12) first.")
     elif not topic_input.strip():
-        st.warning("Quiz ke liye koi topic likhein.")
+        st.warning("Please enter a topic first.")
     else:
         with st.spinner(f"Generating quiz using `{selected_model}`..."):
             try:
                 st.session_state.quiz = fetch_quiz(
-                    api_key=api_key.strip(),
+                    api_key=active_key,
                     base_url=provider_cfg["base_url"],
                     model=selected_model,
                     topic=topic_input.strip(),
@@ -166,4 +164,4 @@ if st.session_state.quiz:
 
         st.metric("Score", f"{score} / {total}", f"{round((score / total) * 100)}%")
 else:
-    st.info("Left sidebar se **Groq** ya **Google Gemini** select karein, free API key dalein, aur **Generate Quiz** par click karein.")
+    st.info("Enter a topic in the sidebar and click **Generate Quiz**.")
