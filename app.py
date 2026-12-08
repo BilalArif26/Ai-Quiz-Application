@@ -8,8 +8,7 @@ from dotenv import load_dotenv
 # Always locate .env in the exact same folder as app.py
 env_path = Path(__file__).resolve().parent / ".env"
 load_dotenv(dotenv_path=env_path, override=True)
-st.write("Looking for .env at:", str(env_path))
-st.write(".env exists:", env_path.exists(), "| Key loaded:", bool(os.getenv("GROQ_API_KEY")))
+
 PROVIDERS = {
     "Groq (Free Tier - OpenAI GPT-OSS & Llama)": {
         "base_url": "https://api.groq.com/openai/v1",
