@@ -1,15 +1,11 @@
 import json
+import os
 import streamlit as st
 from openai import OpenAI
+from dotenv import load_dotenv
 
-# ==========================================
-# 1. PASTE YOUR API KEYS HERE ONCE
-# ==========================================
-API_KEYS = {
-    "GROQ_API_KEY": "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",
-    "GEMINI_API_KEY": "AQ.Ab8RN6InfbFF0J7rsDAPYpqBhka7EAh29mJb3R4lMzX4VNC1Qg",
-}
-# ==========================================
+# Automatically loads GROQ_API_KEY and GEMINI_API_KEY from your local .env file
+load_dotenv()
 
 PROVIDERS = {
     "Groq (Free Tier - OpenAI GPT-OSS & Llama)": {
@@ -37,7 +33,7 @@ st.set_page_config(page_title="AI Quiz Generator", page_icon="🧠", layout="cen
 st.title("🧠 AI Quiz Generator")
 st.caption("Powered by Free Groq (GPT-OSS / Llama) & Free Google Gemini")
 
-# Sidebar controls (No API key input box needed anymore)
+# Sidebar controls (No API key input box needed)
 with st.sidebar:
     st.header("AI Model")
     provider_name = st.selectbox("Select Provider", list(PROVIDERS.keys()))
@@ -97,10 +93,10 @@ if "submitted" not in st.session_state:
 
 # Generate new quiz
 if generate_btn:
-    active_key = API_KEYS.get(provider_cfg["key_name"], "").strip()
+    active_key = os.getenv(provider_cfg["key_name"], "").strip()
 
     if not active_key or "your_actual_" in active_key:
-        st.error(f"Please paste your real `{provider_cfg['key_name']}` in `app.py` (lines 9-12) first.")
+        st.error(f"Add your `{provider_cfg['key_name']}` inside your local `.env` file first.")
     elif not topic_input.strip():
         st.warning("Please enter a topic first.")
     else:
