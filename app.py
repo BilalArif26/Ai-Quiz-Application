@@ -5,28 +5,33 @@ import streamlit as st
 from openai import OpenAI
 
 
-def load_env_file() -> dict[str, str]:
-    """Reads .env directly from the same directory as app.py (no extra library quirks)."""
-    env_vars = {}
-    base_dir = Path(__file__).resolve().parent
+def get_api_key(key_name: str) -> str:
+    """Safely fetches API keys from Streamlit Cloud Secrets first, then local .env."""
+    # 1. Check Streamlit Cloud Secrets (for deployed app)
+    try:
+        if key_name in st.secrets:
+            return str(st.secrets[key_name]).strip()
+    except Exception:
+        pass
 
-    # Check both '.env' and accidental '.env.txt'
+    # 2. Check OS environment variables
+    if os.getenv(key_name):
+        return os.getenv(key_name, "").strip()
+
+    # 3. Fallback: Read local .env file directly (for local development)
+    base_dir = Path(__file__).resolve().parent
     for filename in [".env", ".env.txt"]:
         env_file = base_dir / filename
         if env_file.exists():
-            # utf-8-sig strips invisible Windows BOM characters
             for line in env_file.read_text(encoding="utf-8-sig").splitlines():
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
                     continue
-                key, val = line.split("=", 1)
-                # Strip spaces and accidental single/double quotes
-                env_vars[key.strip()] = val.strip().strip('"').strip("'")
-            break
-    return env_vars
+                k, v = line.split("=", 1)
+                if k.strip() == key_name:
+                    return v.strip().strip('"').strip("'")
+    return ""
 
-
-LOCAL_ENV = load_env_file()
 
 PROVIDERS = {
     "Groq (Free Tier - OpenAI GPT-OSS & Llama)": {
@@ -54,6 +59,7 @@ st.set_page_config(page_title="AI Quiz Generator", page_icon="🧠", layout="cen
 st.title("🧠 AI Quiz Generator")
 st.caption("Powered by Free Groq (GPT-OSS / Llama) & Free Google Gemini")
 
+# Sidebar controls
 with st.sidebar:
     st.header("AI Model")
     provider_name = st.selectbox("Select Provider", list(PROVIDERS.keys()))
@@ -67,10 +73,10 @@ with st.sidebar:
     num_questions = st.slider("Questions", min_value=3, max_value=10, value=5)
     generate_btn = st.button("Generate Quiz", type="primary", use_container_width=True)
 
-    # Status indicator in sidebar
+    # Key status indicator
     st.divider()
-    groq_ok = bool(LOCAL_ENV.get("GROQ_API_KEY") or os.getenv("GROQ_API_KEY"))
-    gemini_ok = bool(LOCAL_ENV.get("GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY"))
+    groq_ok = bool(get_api_key("GROQ_API_KEY"))
+    gemini_ok = bool(get_api_key("GEMINI_API_KEY"))
     st.caption(f"Groq Key: {'✅ Loaded' if groq_ok else '❌ Missing'}")
     st.caption(f"Gemini Key: {'✅ Loaded' if gemini_ok else '❌ Missing'}")
 
@@ -110,6 +116,7 @@ def fetch_quiz(
     return parsed.get("questions", [])
 
 
+# Session state initialization
 if "quiz" not in st.session_state:
     st.session_state.quiz = None
 if "active_meta" not in st.session_state:
@@ -117,16 +124,16 @@ if "active_meta" not in st.session_state:
 if "submitted" not in st.session_state:
     st.session_state.submitted = False
 
+# Generate new quiz
 if generate_btn:
     key_name = provider_cfg["key_name"]
-    active_key = (LOCAL_ENV.get(key_name) or os.getenv(key_name) or "").strip()
+    active_key = get_api_key(key_name)
 
     if not active_key:
-        expected_path = Path(__file__).resolve().parent / ".env"
         st.error(
-            f"`{key_name}` was not found.\n\n"
-            f"Make sure a file named `.env` exists at:\n`{expected_path}`\n\n"
-            f"And contains the line:\n`{key_name}=your_key_here`"
+            f"`{key_name}` is missing.\n\n"
+            f"• **If deployed on Streamlit Cloud:** Add `{key_name} = \"your_key\"` in **Manage app → Settings → Secrets**.\n"
+            f"• **If running locally:** Add `{key_name}=your_key` inside your `.env` file."
         )
     elif not topic_input.strip():
         st.warning("Please enter a topic first.")
@@ -150,6 +157,7 @@ if generate_btn:
             except Exception as err:
                 st.error(f"Failed to generate quiz: {err}")
 
+# Display interactive quiz form
 if st.session_state.quiz:
     meta = st.session_state.active_meta
     st.subheader(f"{meta.get('topic')} — {meta.get('difficulty')}")
